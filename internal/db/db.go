@@ -4,7 +4,7 @@ import (
 	"context"
 	"log"
 
-	"pesanbot/internal/config"
+	"gogram-menfess/internal/config"
 
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"

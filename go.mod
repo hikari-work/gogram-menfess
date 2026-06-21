@@ -1,4 +1,4 @@
-module pesanbot
+module gogram-menfess
 
 go 1.26.4
 

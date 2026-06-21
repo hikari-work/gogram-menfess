@@ -16,6 +16,7 @@ type Config struct {
 	OwnerIDs     []int64
 	MongoURI     string
 	DatabaseName string
+	ChannelTarget string
 }
 
 func Load() *Config {
@@ -65,12 +66,15 @@ func Load() *Config {
 		dbName = "menfes_confes"
 	}
 
+	channelTarget := os.Getenv("CHANNEL_TARGET")
+
 	return &Config{
-		ApiID:        apiID,
-		ApiHash:      apiHash,
-		BotToken:     botToken,
-		OwnerIDs:     ownerIDs,
-		MongoURI:     mongoURI,
-		DatabaseName: dbName,
+		ApiID:         apiID,
+		ApiHash:       apiHash,
+		BotToken:      botToken,
+		OwnerIDs:      ownerIDs,
+		MongoURI:      mongoURI,
+		DatabaseName:  dbName,
+		ChannelTarget: channelTarget,
 	}
 }
