@@ -56,7 +56,8 @@ func (h *Handler) handleUserState(ctx context.Context, e tg.Entities, msg *tg.Me
 		}
 
 		// Hapus state
-		_, _ = db.States.DeleteOne(ctx, bson.M{"_id": userID})
+		_, delErr := db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	logIfErr(delErr, "States.DeleteOne")
 		return true, nil
 	}
 
@@ -126,12 +127,14 @@ func (h *Handler) handleUserState(ctx context.Context, e tg.Entities, msg *tg.Me
 			)
 
 			// Reset state
-			_, _ = db.States.DeleteOne(ctx, bson.M{"_id": userID})
+			_, delErr := db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	logIfErr(delErr, "States.DeleteOne")
 
 			if promptMsgID != 0 {
 				_ = h.editMessageHTML(ctx, userPeer, int(promptMsgID), adminText, keyboard)
 			} else {
-				_, _ = h.senderClient.To(userPeer).Markup(keyboard).StyledText(ctx, html.String(nil, adminText))
+				_, sendErr := h.senderClient.To(userPeer).Markup(keyboard).StyledText(ctx, html.String(nil, adminText))
+				logIfErr(sendErr, "sendToUser admin result")
 			}
 			return true, nil
 		}
@@ -184,7 +187,8 @@ func (h *Handler) handleUserState(ctx context.Context, e tg.Entities, msg *tg.Me
 				if db.Users.FindOne(ctx, bson.M{"_id": targetID}).Decode(&uDoc) == nil {
 					uAccessHash = int64FromBSON(uDoc["access_hash"])
 					targetUserPeer := &tg.InputPeerUser{UserID: targetID, AccessHash: uAccessHash}
-					_, _ = h.senderClient.To(targetUserPeer).StyledText(ctx, html.String(nil, fmt.Sprintf("🔔 Poin Anda telah diatur oleh admin menjadi <b>%d poin</b>.", pointsVal)))
+					_, sendErr := h.senderClient.To(targetUserPeer).StyledText(ctx, html.String(nil, fmt.Sprintf("🔔 Poin Anda telah diatur oleh admin menjadi <b>%d poin</b>.", pointsVal)))
+					logIfErr(sendErr, "StyledText setpoint notification")
 				}
 			}
 
@@ -192,10 +196,12 @@ func (h *Handler) handleUserState(ctx context.Context, e tg.Entities, msg *tg.Me
 			if promptMsgID != 0 {
 				_ = h.editMessageHTML(ctx, userPeer, int(promptMsgID), adminText, keyboard)
 			} else {
-				_, _ = h.senderClient.To(userPeer).Markup(keyboard).StyledText(ctx, html.String(nil, adminText))
+				_, sendErr := h.senderClient.To(userPeer).Markup(keyboard).StyledText(ctx, html.String(nil, adminText))
+				logIfErr(sendErr, "sendToUser admin result")
 			}
 
-			_, _ = db.States.DeleteOne(ctx, bson.M{"_id": userID})
+			_, delErr := db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	logIfErr(delErr, "States.DeleteOne")
 			return true, nil
 		}
 
@@ -252,7 +258,8 @@ func (h *Handler) handleUserState(ctx context.Context, e tg.Entities, msg *tg.Me
 				h.sendToUser(ctx, e, userID, successMsg)
 			}
 
-			_, _ = db.States.DeleteOne(ctx, bson.M{"_id": userID})
+			_, delErr := db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	logIfErr(delErr, "States.DeleteOne")
 			return true, nil
 		}
 
@@ -309,7 +316,8 @@ func (h *Handler) handleUserState(ctx context.Context, e tg.Entities, msg *tg.Me
 				h.sendToUser(ctx, e, userID, successMsg)
 			}
 
-			_, _ = db.States.DeleteOne(ctx, bson.M{"_id": userID})
+			_, delErr := db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	logIfErr(delErr, "States.DeleteOne")
 			return true, nil
 		}
 
@@ -366,7 +374,8 @@ func (h *Handler) handleUserState(ctx context.Context, e tg.Entities, msg *tg.Me
 				h.sendToUser(ctx, e, userID, successMsg)
 			}
 
-			_, _ = db.States.DeleteOne(ctx, bson.M{"_id": userID})
+			_, delErr := db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	logIfErr(delErr, "States.DeleteOne")
 			return true, nil
 		}
 	}

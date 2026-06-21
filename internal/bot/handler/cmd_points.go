@@ -30,7 +30,8 @@ func (h *Handler) handleSetPointCommand(ctx context.Context, e tg.Entities, msg 
 				if db.Users.FindOne(ctx, bson.M{"_id": targetID}).Decode(&uDoc) == nil {
 					uAccessHash = int64FromBSON(uDoc["access_hash"])
 					userPeer := &tg.InputPeerUser{UserID: targetID, AccessHash: uAccessHash}
-					_, _ = h.senderClient.To(userPeer).StyledText(ctx, html.String(nil, fmt.Sprintf("🔔 Poin Anda telah diatur oleh admin menjadi <b>%d poin</b>.", pointsVal)))
+					_, sendErr := h.senderClient.To(userPeer).StyledText(ctx, html.String(nil, fmt.Sprintf("🔔 Poin Anda telah diatur oleh admin menjadi <b>%d poin</b>.", pointsVal)))
+						logIfErr(sendErr, "StyledText setpoint notification")
 				}
 			}
 			return nil
@@ -57,7 +58,8 @@ func (h *Handler) handleAddPointCommand(ctx context.Context, e tg.Entities, msg 
 				if db.Users.FindOne(ctx, bson.M{"_id": targetID}).Decode(&uDoc) == nil {
 					uAccessHash = int64FromBSON(uDoc["access_hash"])
 					userPeer := &tg.InputPeerUser{UserID: targetID, AccessHash: uAccessHash}
-					_, _ = h.senderClient.To(userPeer).StyledText(ctx, html.String(nil, fmt.Sprintf("🔔 Anda mendapatkan <b>%+d</b> poin dari admin. (Poin saat ini: <b>%d poin</b>)", pointsVal, newPoints)))
+					_, sendErr2 := h.senderClient.To(userPeer).StyledText(ctx, html.String(nil, fmt.Sprintf("🔔 Anda mendapatkan <b>%+d</b> poin dari admin. (Poin saat ini: <b>%d poin</b>)", pointsVal, newPoints)))
+					logIfErr(sendErr2, "StyledText addpoint notification")
 				}
 			}
 			return nil

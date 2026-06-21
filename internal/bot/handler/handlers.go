@@ -53,7 +53,7 @@ func (h *Handler) HandleNewMessage(ctx context.Context, e tg.Entities, msgClass 
 			setFields["last_name"] = uObj.LastName
 			setFields["username"] = uObj.Username
 		}
-		_, _ = db.Users.UpdateOne(ctx,
+		_, upErr := db.Users.UpdateOne(ctx,
 			bson.M{"_id": userID},
 			bson.M{
 				"$set": setFields,
@@ -64,17 +64,19 @@ func (h *Handler) HandleNewMessage(ctx context.Context, e tg.Entities, msgClass 
 			},
 			options.Update().SetUpsert(true),
 		)
+		logIfErr(upErr, "Users.UpdateOne upsert user info")
 	}
 	if chatID != 0 {
 		updateFields := bson.M{"type": chatType}
 		if accessHash != 0 {
 			updateFields["access_hash"] = accessHash
 		}
-		_, _ = db.Threads.UpdateOne(ctx,
+		_, thErr := db.Threads.UpdateOne(ctx,
 			bson.M{"_id": chatID},
 			bson.M{"$set": updateFields},
 			options.Update().SetUpsert(true),
 		)
+		logIfErr(thErr, "Threads.UpdateOne upsert thread info")
 	}
 
 	if h.senderClient != nil {

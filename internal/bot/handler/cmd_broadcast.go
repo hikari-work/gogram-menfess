@@ -5,12 +5,14 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
+	"runtime/debug"
 	"time"
 
 	"gogram-menfess/internal/db"
 
 	"github.com/gotd/td/tg"
 	"go.mongodb.org/mongo-driver/bson"
+	"go.mongodb.org/mongo-driver/mongo"
 )
 
 func (h *Handler) handleBroadcastCommand(ctx context.Context, e tg.Entities, msg *tg.Message, userID int64) error {
@@ -29,43 +31,65 @@ func (h *Handler) handleBroadcastCommand(ctx context.Context, e tg.Entities, msg
 		return nil
 	}
 
-	// Ambil list user dari DB
+	// Count total users first, then iterate with cursor to avoid loading all into memory
+	totalUsers, countErr := db.Users.CountDocuments(ctx, bson.M{})
+	if countErr != nil {
+		h.sendToUser(ctx, e, userID, "❌ Gagal menghitung jumlah pengguna dari database.")
+		return nil
+	}
+
 	cursor, err := db.Users.Find(ctx, bson.M{})
 	if err != nil {
 		h.sendToUser(ctx, e, userID, "❌ Gagal mengambil daftar pengguna dari database.")
 		return nil
 	}
 
-	var users []bson.M
-	if err := cursor.All(ctx, &users); err != nil {
-		h.sendToUser(ctx, e, userID, "❌ Gagal membaca daftar pengguna dari database.")
-		return nil
-	}
-
-	totalUsers := len(users)
 	h.sendToUser(ctx, e, userID, fmt.Sprintf("📢 <b>Memulai broadcast...</b>\n\nSedang mengirim pesan ke <b>%d</b> pengguna di latar belakang dengan jeda 0.5 detik.", totalUsers))
 
-	// Jalankan broadcast di goroutine latar belakang
-	go func(adminID int64, adminAccessHash int64, forwardMsgID int, targetUsers []bson.M) {
-		bgCtx := context.Background()
+	// Jalankan broadcast di goroutine latar belakang dengan context yang di-propagate
+	go func(ctx context.Context, adminID int64, adminAccessHash int64, forwardMsgID int, cursor *mongo.Cursor) {
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("PANIC in broadcast goroutine: %v\n%s", r, debug.Stack())
+			}
+			err := cursor.Close(ctx)
+			if err != nil {
+				return
+			}
+		}()
+
 		successCount := 0
 		failCount := 0
+		processedCount := 0
 
 		adminPeer := &tg.InputPeerUser{UserID: adminID, AccessHash: adminAccessHash}
 
-		for _, uDoc := range targetUsers {
+		for cursor.Next(ctx) {
+			select {
+			case <-ctx.Done():
+				log.Println("Broadcast cancelled due to shutdown")
+				return
+			default:
+			}
+
+			var uDoc bson.M
+			if decodeErr := cursor.Decode(&uDoc); decodeErr != nil {
+				log.Printf("Broadcast: failed to decode user doc: %v", decodeErr)
+				continue
+			}
+
 			targetID := int64FromBSON(uDoc["_id"])
 			targetHash := int64FromBSON(uDoc["access_hash"])
 
 			// Jangan kirim ke diri admin sendiri
-			if targetID == adminID {
+			if targetID == adminID || targetHash == 0 {
 				continue
 			}
 
 			targetPeer := &tg.InputPeerUser{UserID: targetID, AccessHash: targetHash}
 
 			randomID := rand.Int63()
-			_, errForward := h.client.API().MessagesForwardMessages(bgCtx, &tg.MessagesForwardMessagesRequest{
+			_, errForward := h.client.API().MessagesForwardMessages(ctx, &tg.MessagesForwardMessagesRequest{
 				FromPeer:   adminPeer,
 				ID:         []int{forwardMsgID},
 				ToPeer:     targetPeer,
@@ -79,6 +103,7 @@ func (h *Handler) handleBroadcastCommand(ctx context.Context, e tg.Entities, msg
 			} else {
 				successCount++
 			}
+			processedCount++
 
 			// Jeda 0.5 detik (500 ms) sesuai rate limit
 			time.Sleep(500 * time.Millisecond)
@@ -87,14 +112,16 @@ func (h *Handler) handleBroadcastCommand(ctx context.Context, e tg.Entities, msg
 		// Kirim laporan akhir ke admin
 		reportText := fmt.Sprintf("✅ <b>Broadcast selesai!</b>\n\n"+
 			"• Total Target : <b>%d</b>\n"+
+			"• Diproses : <b>%d</b>\n"+
 			"• Sukses Terkirim : <b>%d</b>\n"+
-			"• Gagal : <b>%d</b>", totalUsers-1, successCount, failCount)
+			"• Gagal : <b>%d</b>", int(totalUsers)-1, processedCount, successCount, failCount)
 
 		// Ambil access hash admin kembali untuk mengirim laporan
 		adminTargetPeer := &tg.InputPeerUser{UserID: adminID, AccessHash: adminAccessHash}
-		_, _ = h.senderClient.To(adminTargetPeer).Text(bgCtx, reportText)
+		_, reportErr := h.senderClient.To(adminTargetPeer).Text(ctx, reportText)
+		logIfErr(reportErr, "sender.Text broadcast report")
 
-	}(userID, h.getUserAccessHash(ctx, userID), replyMsgID, users)
+	}(ctx, userID, h.getUserAccessHash(ctx, userID), replyMsgID, cursor)
 
 	return nil
 }

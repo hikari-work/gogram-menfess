@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -41,7 +42,8 @@ func (h *Handler) sendToUser(ctx context.Context, e tg.Entities, userID int64, t
 		accessHash = user.AccessHash
 	}
 	userPeer := &tg.InputPeerUser{UserID: userID, AccessHash: accessHash}
-	_, _ = h.senderClient.To(userPeer).StyledText(ctx, html.String(nil, text))
+	_, sendErr := h.senderClient.To(userPeer).StyledText(ctx, html.String(nil, text))
+	logIfErr(sendErr, "sendToUser")
 }
 
 func (h *Handler) isAdmin(userID int64) bool {
@@ -137,4 +139,12 @@ func formatIndonesianDateTime(t time.Time) string {
 		t.Hour(),
 		t.Minute(),
 	)
+}
+
+// logIfErr logs non-critical errors that don't warrant aborting the request.
+// Replaces silent `_, _ =` patterns so failures are at least visible in logs.
+func logIfErr(err error, context string) {
+	if err != nil {
+		log.Printf("Non-critical error [%s]: %v", context, err)
+	}
 }

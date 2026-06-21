@@ -78,11 +78,12 @@ func (h *Handler) handleGroupMessage(ctx context.Context, msg *tg.Message, chatI
 
 				settings := h.GetPointsSettings(ctx)
 				// Tambahkan poin bonus ke originalSenderID karena confession-nya dibalas
-				_, _ = db.Users.UpdateOne(ctx,
+				_, rewardErr := db.Users.UpdateOne(ctx,
 					bson.M{"_id": originalSenderID},
 					bson.M{"$inc": bson.M{"points": settings.ReplyReward}},
 					options.Update().SetUpsert(true),
 				)
+				logIfErr(rewardErr, "Users.UpdateOne reply reward")
 				newPoints := h.GetUserPoints(ctx, originalSenderID)
 
 				notificationText := fmt.Sprintf("🤫 <b>Seseorang membalas confession Anda:</b>\n\n\"%s\"\n\nApakah Anda ingin membalas komentar ini?\n\n🎁 <b>Anda mendapatkan +%d poin!</b> (Total Poin: <b>%d</b>)", escapeHTML(msg.Message), settings.ReplyReward, newPoints)

@@ -187,10 +187,11 @@ func (h *Handler) handleConfessionSubmission(ctx context.Context, e tg.Entities,
 		findErr := db.Drafts.FindOne(ctx, bson.M{"_id": userID, "grouped_id": groupedID}).Decode(&existingDraft)
 		if findErr == nil {
 			// Jika sudah ada, tambahkan message ID baru
-			_, _ = db.Drafts.UpdateOne(ctx,
+			_, draftErr := db.Drafts.UpdateOne(ctx,
 				bson.M{"_id": userID, "grouped_id": groupedID},
 				bson.M{"$push": bson.M{"message_ids": msg.ID}},
 			)
+			logIfErr(draftErr, "Drafts.UpdateOne album append")
 			return nil // Tunggu goroutine utama memicu konfirmasi
 		}
 
@@ -214,11 +215,18 @@ func (h *Handler) handleConfessionSubmission(ctx context.Context, e tg.Entities,
 		}
 
 		// Tunggu 300ms agar semua item album terkumpul
-		go func(uID int64, gID int64, eCopy tg.Entities, sender *message.Sender, handlerInst *Handler) {
+		// Propagate parent context agar goroutine bisa di-cancel saat shutdown
+		go func(ctx context.Context, uID int64, gID int64, eCopy tg.Entities, sender *message.Sender, handlerInst *Handler) {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("PANIC in album confirmation goroutine: %v", r)
+				}
+			}()
+
 			time.Sleep(300 * time.Millisecond)
 
 			var finalDraft bson.M
-			dbErr := db.Drafts.FindOne(context.Background(), bson.M{"_id": uID, "grouped_id": gID}).Decode(&finalDraft)
+			dbErr := db.Drafts.FindOne(ctx, bson.M{"_id": uID, "grouped_id": gID}).Decode(&finalDraft)
 			if dbErr == nil {
 				btnConfirm := markup.Callback("Kirim", []byte("send_confess"))
 				btnCancel := markup.Callback("Batal", []byte("cancel_confess"))
@@ -231,17 +239,17 @@ func (h *Handler) handleConfessionSubmission(ctx context.Context, e tg.Entities,
 				}
 				userPeer := &tg.InputPeerUser{UserID: uID, AccessHash: uHash}
 
-				pts := handlerInst.GetUserPoints(context.Background(), uID)
-				settings := handlerInst.GetPointsSettings(context.Background())
+				pts := handlerInst.GetUserPoints(ctx, uID)
+				settings := handlerInst.GetPointsSettings(ctx)
 				confirmText := fmt.Sprintf("Apakah Anda yakin ingin mengirim album confession ini ke channel?\n\n"+
 					"💰 <b>Biaya pengiriman:</b> <b>%d poin</b>\n"+
 					"💰 <b>Poin Anda saat ini:</b> <b>%d poin</b>", settings.ConfessCost, pts)
-				_, err = sender.To(userPeer).Markup(keyboard).StyledText(context.Background(), html.String(nil, confirmText))
+				_, err = sender.To(userPeer).Markup(keyboard).StyledText(ctx, html.String(nil, confirmText))
 				if err != nil {
 					log.Printf("Failed to send album confirmation keyboard: %v", err)
 				}
 			}
-		}(userID, groupedID, e, h.senderClient, h)
+		}(ctx, userID, groupedID, e, h.senderClient, h)
 		return nil
 	}
 

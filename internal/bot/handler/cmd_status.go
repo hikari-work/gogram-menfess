@@ -90,7 +90,7 @@ func (h *Handler) handleStatusCommand(ctx context.Context, e tg.Entities, msg *t
 	}
 	if createdAt.IsZero() {
 		createdAt = time.Now()
-		_, _ = db.Users.UpdateOne(ctx, bson.M{"_id": userID}, bson.M{"$set": bson.M{"created_at": createdAt}})
+		_, upErr := db.Users.UpdateOne(ctx, bson.M{"_id": userID}, bson.M{"$set": bson.M{"created_at": createdAt}}); logIfErr(upErr, "Users.UpdateOne created_at")
 	}
 	joinedStr := formatIndonesianDateTime(createdAt)
 

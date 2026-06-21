@@ -13,7 +13,8 @@ import (
 func (h *Handler) handleCancelCommand(ctx context.Context, e tg.Entities, msg *tg.Message, userID int64) error {
 	var state bson.M
 	stateErr := db.States.FindOne(ctx, bson.M{"_id": userID}).Decode(&state)
-	_, _ = db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	_, delErr := db.States.DeleteOne(ctx, bson.M{"_id": userID})
+	logIfErr(delErr, "States.DeleteOne cancel")
 
 	// Delete /cancel message to keep history clean
 	_, _ = h.client.API().MessagesDeleteMessages(ctx, &tg.MessagesDeleteMessagesRequest{
